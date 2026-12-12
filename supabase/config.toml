@@ -1,0 +1,37 @@
+# Supabase CLI configuration for local development (`supabase start`).
+# Hosted projects are configured in the dashboard — see README.md.
+project_id = "dear-december"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/", "https://yoninaw4917.github.io/dear-december/"]
+jwt_expiry = 3600
+# Only the tree owner needs an account. Create it in Studio → Authentication.
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+enable_confirmations = false
+
+[functions.submit-ornament]
+enabled = true
+# Public endpoint: it does its own validation, bot checks and rate limiting.
+verify_jwt = false
