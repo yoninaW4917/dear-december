@@ -2,7 +2,7 @@
 
 Everything here happens once and takes about 15 minutes. No step asks you to copy a password or secret key into the repository, a chat or an email. Menu names are from December 2026; Supabase moves things around occasionally.
 
-Already done: the Supabase project exists, and the repository secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set on GitHub.
+**Steps 1 to 5 were completed for the real tree on December 13, 2026.** They stay here for reference, or for setting up a fresh project. The repository secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set on GitHub too.
 
 You will need your **project ref**: the 20-letter code in your Supabase dashboard address, `supabase.com/dashboard/project/`**`abcdefghijklmnopqrst`**.
 
@@ -27,6 +27,8 @@ If it stops with an error, nothing was changed and you can run it again. "Alread
 You should see your email under `tree_owner`.
 
 ## 3. Sign-in settings
+
+From a terminal, `npx supabase@3.6.0 config push --remote=YOUR-PROJECT-REF` applies these from [`supabase/config.toml`](../supabase/config.toml) and shows every change before asking. For a different project, change the ref under `[remotes.production]` first. Or click through them:
 
 1. **Authentication** → **Sign In / Providers** → turn **off** *Allow new users to sign up* → **Save**. Your friends never need an account, and this keeps strangers from making one.
 2. **Authentication** → **URL Configuration**:
