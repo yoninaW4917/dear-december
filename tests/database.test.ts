@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { defaultUnlockFor } from '../src/config/season';
+import { getSlots } from '../src/tree/shape';
 import { createTestDb, type TestDb } from './helpers/supabaseStub';
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
@@ -98,12 +101,53 @@ describe('database security model', () => {
       expect(after[0].n).toBe(before[0].n);
     });
 
-    it('rate-limits a single visitor', async () => {
+    it('rate-limits one address, with room for friends who share it', async () => {
       const ip = hash(99);
-      await t.as('service_role', CREATE, submission({ slots: [20], ip }));
-      await t.as('service_role', CREATE, submission({ slots: [21], ip }));
-      await t.as('service_role', CREATE, submission({ slots: [22], ip }));
-      await expectError(t.as('service_role', CREATE, submission({ slots: [23], ip })), /rate_limited/);
+      for (let i = 0; i < 8; i++) {
+        await t.as('service_role', CREATE, submission({ slots: [160 + i], message: `Letter ${i}`, ip }));
+      }
+      await expectError(t.as('service_role', CREATE, submission({ slots: [23], message: 'One too many', ip })), /rate_limited/);
+    });
+
+    it('treats the same letter sent twice as one', async () => {
+      const ip = hash(98);
+      const letter = submission({ slots: [24, 25], message: 'Only once, please.', ip });
+      await t.as('service_role', CREATE, letter);
+      await expectError(t.as('service_role', CREATE, letter), /duplicate_letter/);
+      const [{ n }] = await t.admin<{ n: number }>(`select count(*)::int as n from public.messages where body = 'Only once, please.'`);
+      expect(n).toBe(1);
+    });
+
+    it('slows down a flood that comes from many addresses', async () => {
+      const flooded = t.db.transaction(async (tx) => {
+        for (let i = 0; i < 31; i++) {
+          await tx.query(CREATE, submission({ slots: [100 + i], message: `Flood ${i}`, ip: hash(1000 + i) }));
+        }
+      });
+      await expectError(flooded, /busy/);
+    });
+
+    it('stores where the ornament hangs, from the server’s own list of places', async () => {
+      const [row] = await t.admin<{ slot: number; pos_x: number; pos_y: number; pos_z: number }>(
+        `select slot, pos_x, pos_y, pos_z from public.ornaments where slot = 5`,
+      );
+      const spot = getSlots()[5];
+      expect(row.pos_x).toBeCloseTo(spot.x, 3);
+      expect(row.pos_y).toBeCloseTo(spot.y, 3);
+      expect(row.pos_z).toBeCloseTo(spot.z, 3);
+    });
+
+    it('never keeps an ornament without its letter, whoever writes the row', async () => {
+      const [{ id: season }] = await t.admin<{ id: string }>(`select id from public.seasons where year = 2026`);
+      await expectError(
+        t.admin(`insert into public.ornaments (season_id, slot, kind, color, finish) values ($1, 150, 'heart', 'rose', 'glass')`, [season]),
+        /ornaments_have_a_letter/,
+      );
+      await expectError(t.admin(`delete from public.messages where body = 'Only once, please.'`), /ornaments_have_a_letter/);
+      const [{ n }] = await t.admin<{ n: number }>(
+        `select count(*)::int as n from public.ornaments o where not exists (select 1 from public.messages m where m.ornament_id = o.id)`,
+      );
+      expect(n).toBe(0);
     });
 
     it('stores secret names privately and keeps anonymous letters nameless', async () => {
@@ -131,7 +175,7 @@ describe('database security model', () => {
       expect(json).not.toContain('Merry Christmas! Thank you');
       expect(json).not.toContain('Theo');
       expect(Object.keys(ornaments[0]).sort()).toEqual(
-        ['color', 'created_at', 'display_name', 'finish', 'id', 'kind', 'season_id', 'slot'].sort(),
+        ['color', 'created_at', 'display_name', 'finish', 'id', 'kind', 'pos_x', 'pos_y', 'pos_z', 'season_id', 'slot'].sort(),
       );
     });
 
@@ -181,19 +225,59 @@ describe('database security model', () => {
     it('converts the configured wall-clock unlock time through the time zone', async () => {
       const [{ owner_set_unlock: season }] = await t.as<{ owner_set_unlock: { unlock_at: string } }>(
         'authenticated',
-        `select public.owner_set_unlock('2026-12-24 18:30'::timestamp, 'Europe/London')`,
+        `select public.owner_set_unlock('2026-12-25 18:30'::timestamp, 'Europe/London')`,
         [],
         OWNER,
       );
-      expect(new Date(season.unlock_at).toISOString()).toBe('2026-12-24T18:30:00.000Z');
+      expect(new Date(season.unlock_at).toISOString()).toBe('2026-12-25T18:30:00.000Z');
       await expectError(
         t.as('authenticated', `select public.owner_set_unlock('2026-12-25 00:00'::timestamp, 'Mars/Olympus')`, [], OWNER),
         /invalid_timezone/,
       );
     });
 
+    it('refuses to open letters before midnight on December 25 in Toronto, even for the owner', async () => {
+      const setUnlock = (local: string, tz: string) =>
+        t.as<{ owner_set_unlock: { unlock_at: string } }>('authenticated', `select public.owner_set_unlock($1::timestamp, $2)`, [local, tz], OWNER);
+      await expectError(setUnlock('2026-12-24 23:59', 'America/Toronto'), /unlock_too_early/);
+      await expectError(setUnlock('2020-01-01 00:00', 'America/Toronto'), /unlock_too_early/);
+      // Midnight in Tokyo is still December 24 in Toronto.
+      await expectError(setUnlock('2026-12-25 00:00', 'Asia/Tokyo'), /unlock_too_early/);
+      // Not even a direct table edit gets around it.
+      await expectError(t.admin(`update public.seasons set unlock_at = now()`), /seasons_unlock_not_before_christmas/);
+      // Later is fine, and so is coming back to midnight.
+      await setUnlock('2026-12-26 09:00', 'America/Toronto');
+      const [{ owner_set_unlock: back }] = await setUnlock('2026-12-25 00:00', 'America/Toronto');
+      expect(new Date(back.unlock_at).toISOString()).toBe('2026-12-25T05:00:00.000Z');
+      await expectError(t.as('authenticated', `select public.owner_read_letters()`, [], OWNER), /letters_sealed/);
+    });
+
+    it('opens at the exact moment, not a second before', async () => {
+      // Move the season so that "now" is just before, then just after, its unlock.
+      // (The floor is lifted for this one check, inside a transaction that rolls back.)
+      const readAt = (offset: string) =>
+        t.db.transaction(async (tx) => {
+          await tx.exec(`alter table public.seasons drop constraint seasons_unlock_not_before_christmas`);
+          await tx.exec(`update public.seasons set unlock_at = now() + interval '${offset}' where year = 2026`);
+          await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: OWNER, role: 'authenticated' })]);
+          await tx.exec(`set local role authenticated`);
+          let outcome: string;
+          try {
+            await tx.query(`select public.owner_read_letters()`);
+            outcome = 'open';
+          } catch (e) {
+            outcome = (e as Error).message;
+          }
+          await tx.rollback();
+          return outcome;
+        });
+      expect(await readAt('1 second')).toMatch(/letters_sealed/);
+      expect(await readAt('0 seconds')).toBe('open');
+    });
+
     it('after the unlock: the owner can read every letter, and new submissions close', async () => {
-      await t.as('authenticated', `select public.owner_set_unlock('2020-12-25 00:00'::timestamp, 'America/Toronto')`, [], OWNER);
+      // Stand in for Christmas morning: pretend this is an earlier year's season.
+      await t.admin(`update public.seasons set year = 2020, unlock_at = '2020-12-25 05:00+00' where year = 2026`);
       const [{ owner_read_letters: letters }] = await t.as<{ owner_read_letters: Record<string, unknown>[] }>(
         'authenticated',
         `select public.owner_read_letters()`,
@@ -207,7 +291,7 @@ describe('database security model', () => {
       // Visitors still never see letter text, even after the unlock.
       const [{ get_tree: tree }] = await t.as<{ get_tree: unknown }>('anon', `select public.get_tree()`);
       expect(JSON.stringify(tree)).not.toContain('Merry Christmas! Thank you');
-      await t.as('authenticated', `select public.owner_set_unlock('2026-12-25 00:00'::timestamp, 'America/Toronto')`, [], OWNER);
+      await t.admin(`update public.seasons set year = 2026, unlock_at = '2026-12-25 05:00+00' where year = 2020`);
     });
 
     it('can close submissions and validates appearance', async () => {
@@ -272,5 +356,117 @@ describe('database security model', () => {
         /season_exists/,
       );
     });
+  });
+});
+
+describe('installing the database', () => {
+  it('starts with a bare tree: no ornaments, no letters, no owner', async () => {
+    const t = await createTestDb();
+    const [row] = await t.admin(
+      `select (select count(*)::int from public.ornaments) as ornaments,
+              (select count(*)::int from public.messages) as messages,
+              (select count(*)::int from public.owners) as owners`,
+    );
+    expect(row).toEqual({ ornaments: 0, messages: 0, owners: 0 });
+  });
+
+  it('supabase/setup.sql is the migrations, up to date', async () => {
+    const { buildSetupSql } = await import('../scripts/build-sql.mjs');
+    expect(readFileSync('supabase/setup.sql', 'utf8').replaceAll('\r\n', '\n'), 'run `npm run db:bundle`').toBe(buildSetupSql());
+  });
+
+  it('supabase/setup.sql works when pasted, and a second run changes nothing', async () => {
+    const t = await createTestDb({ fromSetupScript: true });
+    await t.as('service_role', CREATE, submission());
+    await expectError(t.db.exec(readFileSync('supabase/setup.sql', 'utf8')), /already installed/);
+    await t.db.exec('rollback');
+    const [{ get_tree: tree }] = await t.as<{ get_tree: { ornaments: unknown[] } }>('anon', `select public.get_tree()`);
+    expect(tree.ornaments).toHaveLength(1);
+  });
+
+  it('supabase/make-owner.sql names the owner by email, and explains a wrong one', async () => {
+    const t = await createTestDb();
+    await t.admin(`insert into auth.users (id, email) values ($1, 'yonina@example.com')`, [OWNER]);
+    const sql = readFileSync('supabase/make-owner.sql', 'utf8');
+    await expectError(t.db.exec(sql), /There is no account for "YOUR-EMAIL-HERE"/);
+    const results = await t.db.exec(sql.replace('YOUR-EMAIL-HERE', ' Yonina@Example.com '));
+    expect(results.at(-1)?.rows).toEqual([{ tree_owner: 'yonina@example.com' }]);
+  });
+
+  it('knows the same places to hang an ornament as the 3D tree', async () => {
+    const t = await createTestDb();
+    const rows = await t.admin<{ id: number; x: number; y: number; z: number }>(`select id, x, y, z from public.tree_slots order by id`);
+    const slots = getSlots();
+    expect(rows).toHaveLength(slots.length);
+    for (const row of rows) {
+      const s = slots[row.id];
+      expect(Math.hypot(row.x - s.x, row.y - s.y, row.z - s.z)).toBeLessThan(0.001);
+    }
+  });
+
+  it('agrees with the site about when Christmas starts', async () => {
+    const t = await createTestDb();
+    for (const year of [2026, 2027, 2030]) {
+      const [{ at }] = await t.admin<{ at: Date }>(`select public.earliest_unlock($1) as at`, [year]);
+      expect(at.toISOString()).toBe(defaultUnlockFor(year).toISOString());
+    }
+  });
+
+  // Whatever the project's "automatically expose new tables" setting is, the
+  // permissions must come out the same.
+  it.each([
+    ['off', false],
+    ['on', true],
+  ])('grants exactly what visitors need (automatic table access %s)', async (_label, autoExpose) => {
+    const t = await createTestDb({ autoExpose });
+    const tables = await t.admin<{ grant: string }>(
+      `select r.rolname || ' ' || lower(p.priv) || ' ' || c.relname as grant
+         from pg_class c
+         cross join pg_roles r
+         cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) p(priv)
+        where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+          and r.rolname in ('anon', 'authenticated', 'service_role')
+          and has_table_privilege(r.oid, c.oid, p.priv)
+        order by 1`,
+    );
+    expect(tables.map((g) => g.grant)).toEqual([
+      'anon select ornaments',
+      'anon select seasons',
+      'anon select tree_settings',
+      'authenticated select ornaments',
+      'authenticated select seasons',
+      'authenticated select tree_settings',
+    ]);
+
+    const functions = await t.admin<{ role: string; names: string[] }>(
+      `select r.rolname as role, array_agg(p.proname::text order by p.proname) as names
+         from pg_proc p cross join pg_roles r
+        where p.pronamespace = 'public'::regnamespace
+          and r.rolname in ('anon', 'authenticated', 'service_role')
+          and has_function_privilege(r.oid, p.oid, 'EXECUTE')
+        group by r.rolname`,
+    );
+    const callable = Object.fromEntries(functions.map((f) => [f.role, f.names]));
+    expect(callable.anon).toEqual(['current_season_id', 'get_tree', 'is_owner']);
+    expect(callable.authenticated).toEqual([
+      'current_season_id',
+      'get_tree',
+      'is_owner',
+      'owner_list_ornaments',
+      'owner_list_seasons',
+      'owner_overview',
+      'owner_read_letters',
+      'owner_remove_ornament',
+      'owner_set_unlock',
+      'owner_start_season',
+      'owner_update_settings',
+      'owner_whoami',
+    ]);
+    expect(callable.service_role).toContain('create_ornament');
+
+    const withoutRls = await t.admin(
+      `select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`,
+    );
+    expect(withoutRls).toEqual([]);
   });
 });
