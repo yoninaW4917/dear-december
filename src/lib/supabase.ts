@@ -1,8 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { env, isDemoMode } from '../config/env';
+import { env } from '../config/env';
 
-/** The browser client. Uses only the public anon key; null in demo mode. */
-export const supabase: SupabaseClient | null = isDemoMode
+/** The browser client. Uses only the public key; null when Supabase isn't configured. */
+export const supabase: SupabaseClient | null = !env.supabaseUrl
   ? null
   : createClient(env.supabaseUrl, env.supabaseAnonKey, {
       auth: {

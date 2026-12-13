@@ -3,7 +3,7 @@ import { botFields } from './botFields';
 import { treeService, toFriendlyError } from '../services';
 import { useExperience } from '../state/experienceStore';
 import { useTreeStore } from '../state/treeStore';
-import { getSlots } from '../tree/shape';
+import { spotOf } from '../tree/shape';
 import { useBursts } from '../scene/burstStore';
 import { COLORS } from '../ornaments/palette';
 import type { PublicOrnament } from '../types';
@@ -54,7 +54,7 @@ export async function hangOrnament(slot: number) {
     useTreeStore.getState().addOrnament(saved);
     useExperience.getState().hangSucceeded(saved);
     botFields.turnstileToken = null;
-    const s = getSlots()[saved.slot];
+    const s = spotOf(saved);
     useBursts.getState().add([s.x, s.y - 0.1, s.z], COLORS[saved.color].light, 46);
     audio.play('delivered');
   } catch (error) {

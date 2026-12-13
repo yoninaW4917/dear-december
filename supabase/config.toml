@@ -1,5 +1,7 @@
-# Supabase CLI configuration for local development (`supabase start`).
-# Hosted projects are configured in the dashboard — see README.md.
+# Supabase CLI configuration. The top part is for local development; the
+# [remotes.production] part at the end is the real project. Preview and apply it:
+#   npx supabase@3.6.0 config diff --remote=<project-ref>
+#   npx supabase@3.6.0 config push --remote=<project-ref>
 project_id = "dear-december"
 
 [api]
@@ -22,16 +24,37 @@ port = 54323
 [auth]
 enabled = true
 site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/", "https://yoninaw4917.github.io/dear-december/"]
+additional_redirect_urls = ["http://localhost:5173/**"]
 jwt_expiry = 3600
 # Only the tree owner needs an account. Create it in Studio → Authentication.
 enable_signup = false
 
 [auth.email]
-enable_signup = false
+enabled = true
 enable_confirmations = false
 
 [functions.submit-ornament]
 enabled = true
 # Public endpoint: it does its own validation, bot checks and rate limiting.
 verify_jwt = false
+
+# ─── The real project ───────────────────────────────────────────────────────
+# The project ref is public: it is part of the address every visitor's browser
+# talks to. Nothing secret belongs in this file.
+[remotes.production]
+project_id = "qqkywovfzmwnsywxsyyw"
+
+# Same as the project's own setting, so a push leaves it alone.
+[remotes.production.api]
+schemas = ["public", "graphql_public"]
+
+[remotes.production.auth]
+site_url = "https://yoninawu.me/dear-december/"
+additional_redirect_urls = ["https://yoninawu.me/dear-december/**"]
+# No one can register. The owner's account is created with the admin API.
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[remotes.production.auth.email]
+enabled = true
+enable_confirmations = true

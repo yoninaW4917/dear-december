@@ -1,5 +1,5 @@
 /**
- * Demo mode — used only when Supabase credentials are missing.
+ * Demo mode — development only (or a build made with VITE_DEMO=true).
  * Everything lives in this tab's memory and disappears on reload. The UI says
  * so clearly; nothing here pretends to be persistent.
  */
@@ -94,7 +94,8 @@ function demoUnlock(localTime: string, timeZone: string): Date {
   return zonedTimeToUtc(wall, timeZone);
 }
 
-const state = buildDemoState();
+// Marked pure so production builds, which never use it, drop this whole file.
+const state = /* @__PURE__ */ buildDemoState();
 const listeners = new Set<TreeEvents>();
 
 const toPublic = (o: OwnerOrnament): PublicOrnament => ({

@@ -8,7 +8,7 @@ import { audio } from '../audio/engine';
 import { getOrnamentPrototype, U } from '../ornaments/three/builders';
 import { useExperience } from '../state/experienceStore';
 import { useTreeStore } from '../state/treeStore';
-import { getSlots, type Slot } from '../tree/shape';
+import { spotOf } from '../tree/shape';
 import type { PublicOrnament } from '../types';
 import { useBursts } from './burstStore';
 import { DEFAULT_HANG, HANG } from '../ornaments/hang';
@@ -62,7 +62,10 @@ export function OrnamentModel({ ornament, opacity }: { ornament: Pick<PublicOrna
   );
 }
 
-const OrnamentOnTree = memo(function OrnamentOnTree({ ornament, slot, pending }: { ornament: PublicOrnament; slot: Slot; pending: boolean }) {
+const OrnamentOnTree = memo(function OrnamentOnTree({ ornament, pending }: { ornament: PublicOrnament; pending: boolean }) {
+  // Keyed on the values, so refreshing the tree doesn't re-hang every ornament.
+  const { slot: slotId, pos_x, pos_y, pos_z } = ornament;
+  const slot = useMemo(() => spotOf({ slot: slotId, pos_x, pos_y, pos_z }), [slotId, pos_x, pos_y, pos_z]);
   const pivot = useRef<THREE.Group>(null);
   const halo = useRef<THREE.Sprite>(null);
   const isHovered = useExperience((s) => s.hoveredId === ornament.id);
@@ -181,7 +184,6 @@ const OrnamentOnTree = memo(function OrnamentOnTree({ ornament, slot, pending }:
 export function Ornaments({ reducedMotion }: { reducedMotion: boolean }) {
   const ornaments = useTreeStore((s) => s.ornaments);
   const hanging = useExperience((s) => s.hanging);
-  const slots = getSlots();
 
   useEffect(() => {
     const id = window.setTimeout(() => (initialRenderDone = true), 400);
@@ -217,7 +219,7 @@ export function Ornaments({ reducedMotion }: { reducedMotion: boolean }) {
   return (
     <group>
       {list.map((o) => (
-        <OrnamentOnTree key={o.id} ornament={o} slot={slots[o.slot]} pending={o === hanging} />
+        <OrnamentOnTree key={o.id} ornament={o} pending={o === hanging} />
       ))}
     </group>
   );

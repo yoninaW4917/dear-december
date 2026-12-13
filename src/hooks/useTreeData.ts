@@ -30,7 +30,12 @@ export function useTreeData() {
         if (prev && prev.current_season_id !== s.current_season_id) void load(true);
       },
       onSeason: (s) => useTreeStore.getState().setSeason(s),
-      onStatus: (status) => useTreeStore.getState().setRealtime(status),
+      onStatus: (status) => {
+        useTreeStore.getState().setRealtime(status);
+        // Anything hung before the live connection opened, or while it was
+        // down, was never announced. Catch up every time it comes (back) up.
+        if (status === 'live') void load(true);
+      },
     });
 
     // Phones suspend sockets in the background; catch up when we return.

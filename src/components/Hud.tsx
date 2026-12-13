@@ -21,6 +21,11 @@ interface Props {
   onToggleLite(): void;
 }
 
+const lettersWaiting = (count: number) => {
+  if (count === 0) return 'No letters came this year.';
+  return count === 1 ? 'One letter is waiting for you.' : `${count} letters are waiting for you.`;
+};
+
 export function Hud({ sceneMode, unlocked, isOwner, is3D, onToggleLite }: Props) {
   const settings = useTreeStore((s) => s.settings);
   const season = useTreeStore((s) => s.season);
@@ -73,7 +78,7 @@ export function Hud({ sceneMode, unlocked, isOwner, is3D, onToggleLite }: Props)
         >
           {revealMode ? 'Back to the tree' : 'Open your letters'}
         </button>
-        <span className="hud__cta-note">{revealMode ? 'Tap any ornament to unwrap its letter.' : `${count} letters are waiting for you.`}</span>
+        <span className="hud__cta-note">{revealMode ? 'Tap any ornament to unwrap its letter.' : lettersWaiting(count)}</span>
       </>
     ) : (
       <span className="hud__cta-note">Merry Christmas. Every letter on this tree has found its way to {owner}.</span>
@@ -199,7 +204,13 @@ export function Hud({ sceneMode, unlocked, isOwner, is3D, onToggleLite }: Props)
               <Countdown unlockAt={season.unlock_at} timeZone={season.timezone} />
               <p className="counter" aria-live="polite">
                 {realtime === 'live' && <span className="counter__live" aria-hidden />}
-                <strong>{count}</strong> {count === 1 ? 'ornament' : 'ornaments'} hung with love
+                {count === 0 ? (
+                  unlocked ? 'A quiet tree this year' : 'Waiting for its first ornament'
+                ) : (
+                  <>
+                    <strong>{count}</strong> {count === 1 ? 'ornament' : 'ornaments'} hung with love
+                  </>
+                )}
               </p>
             </div>
             <div className="hud__cta">{cta}</div>

@@ -36,15 +36,24 @@ export const useTreeStore = create<TreeState>((set, get) => ({
   setLoading: () => set({ status: 'loading', error: null }),
   setError: (message) => set({ status: 'error', error: message }),
 
-  setSnapshot: (snapshot) =>
+  setSnapshot: (snapshot) => {
+    // An ornament can arrive (yours, or over realtime) while a refresh is in
+    // flight. If it is newer than the refresh (or was saved alongside it), keep it.
+    const since = Date.parse(snapshot.server_time) - 5000;
+    const known = new Set(snapshot.ornaments.map((o) => o.id));
+    const taken = new Set(snapshot.ornaments.map((o) => o.slot));
+    const newer = get().ornaments.filter(
+      (o) => !known.has(o.id) && !taken.has(o.slot) && o.season_id === snapshot.season.id && Date.parse(o.created_at) > since,
+    );
     set({
       status: 'ready',
       error: null,
       settings: snapshot.settings,
       season: snapshot.season,
-      ornaments: snapshot.ornaments,
+      ornaments: [...snapshot.ornaments, ...newer],
       serverOffsetMs: new Date(snapshot.server_time).getTime() - Date.now(),
-    }),
+    });
+  },
 
   addOrnament: (ornament) => {
     const { ornaments, season } = get();

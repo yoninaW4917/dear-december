@@ -2,7 +2,7 @@ import { ORNAMENTS } from '../../supabase/functions/_shared/catalog';
 import { COLORS, FINISHES } from '../ornaments/palette';
 import { useExperience } from '../state/experienceStore';
 import { useTreeStore } from '../state/treeStore';
-import { getSlots } from '../tree/shape';
+import { spotOf } from '../tree/shape';
 
 /**
  * The tree for keyboards and screen readers: every ornament as a real button.
@@ -14,7 +14,6 @@ export function AccessibleOrnamentList() {
   const revealMode = useExperience((s) => s.revealMode);
   if (phase !== 'explore' || ornaments.length === 0) return null;
   const sorted = [...ornaments].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const slots = getSlots();
 
   return (
     <nav className="sr-only sr-only-focusable" aria-label="Ornaments on the tree" style={{ bottom: 120, left: 12, zIndex: 30 }}>
@@ -31,7 +30,7 @@ export function AccessibleOrnamentList() {
                 onFocus={() => {
                   const exp = useExperience.getState();
                   exp.setSelected(o.id);
-                  exp.focusOn(slots[o.slot].angle);
+                  exp.focusOn(spotOf(o).angle);
                 }}
                 onBlur={() => {
                   const exp = useExperience.getState();

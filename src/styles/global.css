@@ -1341,6 +1341,14 @@ a {
   padding: var(--gutter);
   text-align: center;
 }
+/* Over the tree, dusk falls behind the words so they can be read. */
+.stage .state-card {
+  color: #fbf6ea;
+  background: radial-gradient(ellipse 620px 420px at center, rgba(9, 13, 28, 0.9), rgba(9, 13, 28, 0.62) 55%, rgba(9, 13, 28, 0.42));
+}
+.stage .state-card p {
+  color: rgba(251, 246, 234, 0.82);
+}
 .state-card__inner {
   max-width: 420px;
   display: grid;

@@ -1,5 +1,10 @@
 name: Deploy to GitHub Pages
 
+# Runs on every merge to main. Uses two repository secrets
+# (Settings → Secrets and variables → Actions → Repository secrets):
+#   VITE_SUPABASE_URL       https://<project-ref>.supabase.co
+#   VITE_SUPABASE_ANON_KEY  the publishable key (sb_publishable_…)
+# Both end up in the public site by design. Never add a secret key here.
 on:
   push:
     branches: [main]
@@ -37,17 +42,16 @@ jobs:
           npm run lint
           npm run test
 
+      # Fails if a secret is missing or wrong, so the sample tree can never be
+      # published by accident.
       - name: Build
         env:
-          # Public values only (they ship to every browser). Set them under
-          # Settings → Secrets and variables → Actions → Variables.
-          # Without them the site builds in the labelled demo mode.
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
-          # Project sites live under /<repo>/; a custom domain sets VITE_BASE_PATH=/.
+          # Project sites live under /<repo>/; Pages tells us the path and host.
           VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || format('{0}/', steps.pages.outputs.base_path) }}
-          VITE_SITE_URL: ${{ vars.VITE_SITE_URL || format('{0}/', steps.pages.outputs.base_url) }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL || format('https://{0}{1}/', steps.pages.outputs.host, steps.pages.outputs.base_path) }}
         run: npm run build
 
       - uses: actions/upload-pages-artifact@v3
@@ -63,3 +67,10 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Red here means the site is up but something in Supabase still needs
+  # attention; the log says what.
+  check-live:
+    needs: deploy
+    uses: ./.github/workflows/check-live.yml
+    secrets: inherit

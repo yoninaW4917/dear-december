@@ -162,7 +162,7 @@ export function SeasonSection({
         <div className="form-grid">
           <label className="field">
             <span>Title</span>
-            <input className="input" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
+            <input className="input" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="field">
             <span>Letters unlock at</span>
@@ -174,7 +174,8 @@ export function SeasonSection({
           </label>
         </div>
         <p style={{ margin: 0, color: 'var(--text-faint)', fontSize: 13 }}>
-          Currently {formatDateTime(new Date(season.unlock_at), season.timezone)}. New ornaments stop automatically once letters unlock.
+          Currently {formatDateTime(new Date(season.unlock_at), season.timezone)}. New ornaments stop automatically once letters unlock. You can move the opening later, but never earlier than
+          midnight on December 25 in Toronto: the database refuses.
         </p>
         <div>
           <button type="submit" className="btn btn--primary" disabled={busy}>

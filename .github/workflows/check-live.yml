@@ -1,0 +1,30 @@
+name: Check the live tree
+
+# Asks the published site and the real Supabase project whether everything
+# works, as an ordinary visitor would see it, and whether the letters are safe.
+# It writes nothing. Runs after each deploy, every day (which also keeps a free
+# Supabase project from being paused for inactivity), and on demand.
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 14 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the live site and database
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+        run: node scripts/check-live.mjs

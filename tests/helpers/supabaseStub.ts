@@ -1,14 +1,18 @@
 /**
  * Boots an in-process Postgres (PGlite) that mimics the parts of Supabase the
- * migration relies on: the anon / authenticated / service_role roles, the
- * `auth` schema with `auth.uid()`, Supabase's default privileges and the
- * realtime publication. Then applies the real migration files.
+ * migrations rely on: the anon / authenticated / service_role roles, the
+ * `auth` schema with `auth.uid()` and the realtime publication. Then applies
+ * the real migration files.
+ *
+ * By default nothing is granted automatically, like a Supabase project with
+ * "Automatically expose new tables" switched off. Pass `autoExpose: true` for
+ * the older behaviour, where every new table is granted to anon/authenticated.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
-const SUPABASE_BOOTSTRAP = /* sql */ `
+const BOOTSTRAP = /* sql */ `
   create role anon nologin noinherit;
   create role authenticated nologin noinherit;
   create role service_role nologin noinherit bypassrls;
@@ -28,13 +32,17 @@ const SUPABASE_BOOTSTRAP = /* sql */ `
   grant usage on schema public to anon, authenticated, service_role;
   grant usage on schema auth to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
-  grant all on all tables in schema public to service_role;
+  create publication supabase_realtime;
+`;
 
+const AUTO_EXPOSE = /* sql */ `
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+`;
 
-  create publication supabase_realtime;
+const NO_AUTO_EXPOSE = /* sql */ `
+  alter default privileges revoke execute on functions from public;
 `;
 
 export type Role = 'anon' | 'authenticated' | 'service_role';
@@ -46,13 +54,24 @@ export interface TestDb {
   admin<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
 }
 
-export async function createTestDb(): Promise<TestDb> {
-  const db = new PGlite();
-  await db.exec(SUPABASE_BOOTSTRAP);
+export interface TestDbOptions {
+  autoExpose?: boolean;
+  /** Apply the copy-paste supabase/setup.sql instead of the individual migrations. */
+  fromSetupScript?: boolean;
+}
 
-  const dir = join(process.cwd(), 'supabase', 'migrations');
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
-    await db.exec(readFileSync(join(dir, file), 'utf8'));
+export async function createTestDb({ autoExpose = false, fromSetupScript = false }: TestDbOptions = {}): Promise<TestDb> {
+  const db = new PGlite();
+  await db.exec(BOOTSTRAP);
+  await db.exec(autoExpose ? AUTO_EXPOSE : NO_AUTO_EXPOSE);
+
+  if (fromSetupScript) {
+    await db.exec(readFileSync(join(process.cwd(), 'supabase', 'setup.sql'), 'utf8'));
+  } else {
+    const dir = join(process.cwd(), 'supabase', 'migrations');
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+      await db.exec(readFileSync(join(dir, file), 'utf8'));
+    }
   }
 
   async function as<T>(role: Role, sql: string, params: unknown[] = [], userId?: string): Promise<T[]> {
