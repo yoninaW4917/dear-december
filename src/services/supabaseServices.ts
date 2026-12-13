@@ -13,7 +13,7 @@ export function createSupabaseTreeService(client: SupabaseClient): TreeService {
       if (error) throw toFriendlyError(error, 'Couldn’t load the tree. Please refresh.');
       const snapshot = data as TreeSnapshot | null;
       if (!snapshot?.settings || !snapshot.season) {
-        throw new FriendlyError('The tree hasn’t been planted yet — run the database migration first.');
+        throw new FriendlyError('The tree hasn’t been planted yet. Its database still needs setting up.');
       }
       return snapshot;
     },
@@ -21,7 +21,8 @@ export function createSupabaseTreeService(client: SupabaseClient): TreeService {
     subscribe(events) {
       events.onStatus?.('connecting');
       const channel = client
-        .channel('dear-december-tree')
+        // "wait": only report a live connection once changes really are flowing.
+        .channel('dear-december-tree', { config: { postgres_changes_options: { wait: true } } })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ornaments' }, (p) =>
           events.onInsert(p.new as PublicOrnament),
         )
