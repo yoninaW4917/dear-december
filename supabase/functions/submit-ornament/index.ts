@@ -16,6 +16,7 @@ import { LIMITS } from '../_shared/catalog.ts';
 import { validateSubmission } from '../_shared/validation.ts';
 import { summarizeUserAgent } from '../_shared/clientSummary.ts';
 import { corsHeaders, isOriginAllowed } from '../_shared/cors.ts';
+import { findServiceKey } from '../_shared/serviceKey.ts';
 
 const MAX_BODY_BYTES = 8 * 1024;
 
@@ -24,7 +25,8 @@ const KNOWN_ERRORS: Record<string, [number, string]> = {
   season_unlocked: [403, 'It’s Christmas! This year’s letters have already been opened.'],
   slot_taken: [409, 'Someone just hung an ornament in that spot. Choose another?'],
   tree_full: [409, 'The tree is completely full. What a lot of love.'],
-  rate_limited: [429, 'You’ve hung several ornaments already — please wait a little while.'],
+  rate_limited: [429, 'Several ornaments have just come from your connection — please wait a little while.'],
+  duplicate_letter: [409, 'This letter is already hanging on the tree — it arrived the first time.'],
   busy: [503, 'The tree is very busy right now. Please try again in a minute.'],
   invalid_input: [422, 'Something about that letter wasn’t quite right.'],
   not_configured: [503, 'The tree is not set up yet.'],
@@ -68,7 +70,15 @@ Deno.serve(async (req) => {
 
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, cors);
-  if (!isOriginAllowed(origin)) return json({ error: 'This site is not allowed to hang ornaments here.' }, 403, cors);
+  if (!isOriginAllowed(origin)) return json({ error: 'This site is not allowed to hang ornaments here.', code: 'origin_not_allowed' }, 403, cors);
+
+  // Supabase provides these to every deployed function; nothing to configure.
+  const url = Deno.env.get('SUPABASE_URL');
+  const serviceKey = findServiceKey((name) => Deno.env.get(name));
+  if (!url || !serviceKey) {
+    console.error('submit-ornament has no SUPABASE_URL or secret key in its environment');
+    return json({ error: KNOWN_ERRORS.not_configured[1], code: 'not_configured' }, 503, cors);
+  }
 
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return json({ error: 'That letter is too large.' }, 413, cors);
@@ -90,7 +100,7 @@ Deno.serve(async (req) => {
   // Humans take a moment to write a letter.
   const composeMs = Number(body.composeMs);
   if (!Number.isFinite(composeMs) || composeMs < LIMITS.minComposeMs) {
-    return json({ error: 'That was very quick! Take a moment with your letter.' }, 400, cors);
+    return json({ error: 'That was very quick! Take a moment with your letter.', code: 'too_quick' }, 400, cors);
   }
 
   const ip = clientIp(req);
@@ -103,13 +113,9 @@ Deno.serve(async (req) => {
   const result = validateSubmission(body);
   if (!result.ok) return json({ error: result.error, field: result.field }, 422, cors);
 
-  const salt = Deno.env.get('RATE_LIMIT_SALT');
-  const url = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!salt || !url || !serviceKey) {
-    console.error('submit-ornament is missing RATE_LIMIT_SALT, SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
-    return json({ error: 'The tree is not set up yet.' }, 503, cors);
-  }
+  // Any private value works as the salt. RATE_LIMIT_SALT is optional: without
+  // it, the project's own secret key (which never leaves the server) is used.
+  const salt = Deno.env.get('RATE_LIMIT_SALT') || serviceKey;
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const v = result.value;
@@ -150,6 +156,9 @@ Deno.serve(async (req) => {
         finish: row.finish,
         display_name: row.display_name,
         created_at: row.created_at,
+        pos_x: row.pos_x,
+        pos_y: row.pos_y,
+        pos_z: row.pos_z,
       },
     },
     201,

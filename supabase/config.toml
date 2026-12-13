@@ -22,13 +22,13 @@ port = 54323
 [auth]
 enabled = true
 site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/", "https://yoninaw4917.github.io/dear-december/"]
+additional_redirect_urls = ["http://localhost:5173/", "https://yoninawu.me/dear-december/"]
 jwt_expiry = 3600
 # Only the tree owner needs an account. Create it in Studio → Authentication.
 enable_signup = false
 
 [auth.email]
-enable_signup = false
+enabled = true
 enable_confirmations = false
 
 [functions.submit-ornament]
