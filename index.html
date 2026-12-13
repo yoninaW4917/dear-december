@@ -10,6 +10,10 @@
     <link rel="icon" href="%BASE%favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="%BASE%apple-touch-icon.png" />
     <link rel="canonical" href="%SITE_URL%" />
+    <script>
+      // Old http:// links: the database only talks to the secure address.
+      if (location.protocol === 'http:' && '%SITE_URL%'.startsWith('https://' + location.host + '/')) location.replace('https:' + location.href.slice(5));
+    </script>
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Dear December" />

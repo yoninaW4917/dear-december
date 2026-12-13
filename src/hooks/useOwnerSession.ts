@@ -6,25 +6,27 @@ export interface OwnerState {
   loading: boolean;
   session: OwnerSession | null;
   isOwner: boolean;
+  /** The database couldn't be asked (offline, for example), so ownership is unknown. */
+  failed: boolean;
 }
 
 /** Current auth session and whether the database says it's the tree owner. */
 export function useOwnerSession(): OwnerState & { refresh(): void } {
-  const [state, setState] = useState<OwnerState>({ loading: true, session: null, isOwner: false });
+  const [state, setState] = useState<OwnerState>({ loading: true, session: null, isOwner: false, failed: false });
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     const check = async (session: OwnerSession | null) => {
       if (!session) {
-        if (!cancelled) setState({ loading: false, session: null, isOwner: false });
+        if (!cancelled) setState({ loading: false, session: null, isOwner: false, failed: false });
         return;
       }
       try {
         const isOwner = await ownerService.isOwner();
-        if (!cancelled) setState({ loading: false, session, isOwner });
+        if (!cancelled) setState({ loading: false, session, isOwner, failed: false });
       } catch {
-        if (!cancelled) setState({ loading: false, session, isOwner: false });
+        if (!cancelled) setState({ loading: false, session, isOwner: false, failed: true });
       }
     };
     void ownerService.getSession().then(check);

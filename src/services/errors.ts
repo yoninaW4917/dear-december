@@ -3,6 +3,7 @@ const FRIENDLY: Record<string, string> = {
   not_owner: 'This account isn’t the owner of this tree.',
   letters_sealed: 'The letters are still sealed until the unlock time.',
   season_not_found: 'That season could not be found.',
+  unlock_too_early: 'Letters can’t open before midnight on December 25 (Toronto time). Pick that moment or later.',
   invalid_timezone: 'Please choose a valid time zone and date.',
   invalid_appearance: 'Those appearance settings aren’t valid.',
   season_exists: 'A season for that year already exists.',
