@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { checkSupabaseConfig } from './src/config/supabaseConfig.ts';
 
 /**
  * GitHub Pages serves a project repository from /<repo>/, so production builds
@@ -22,10 +23,34 @@ function htmlPlaceholders(siteUrl: string, base: string): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+/**
+ * A production build must be able to reach its database. Without this check a
+ * missing secret would quietly publish a site that can't save anything.
+ */
+function requireSupabase(env: Record<string, string>) {
+  if (env.VITE_DEMO === 'true') {
+    console.warn('\n  VITE_DEMO=true: building the sample tree. Nothing hung on it is saved.\n');
+    return;
+  }
+  const config = checkSupabaseConfig(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY);
+  if (config.ok) return;
+  throw new Error(
+    [
+      'Dear December can’t be built without its Supabase settings:',
+      ...config.problems.map((p) => `  • ${p}`),
+      '',
+      'On GitHub: Settings → Secrets and variables → Actions → Repository secrets.',
+      'On your computer: copy .env.example to .env.local and fill it in.',
+      'To build the sample tree instead, set VITE_DEMO=true.',
+    ].join('\n'),
+  );
+}
+
+export default defineConfig(({ mode, command, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  if (command === 'build' && !isPreview) requireSupabase(env);
   const base = resolveBase(mode, env);
-  const siteUrl = (env.VITE_SITE_URL || `https://yoninaw4917.github.io${base}`).replace(/\/?$/, '/');
+  const siteUrl = (env.VITE_SITE_URL || `https://yoninawu.me${base}`).replace(/\/?$/, '/');
 
   return {
     base,
