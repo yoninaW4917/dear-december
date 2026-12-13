@@ -11,7 +11,7 @@ import { useExperience } from '../state/experienceStore';
 import { useTreeStore } from '../state/treeStore';
 import { DETAIL, generateTree } from '../tree/generator';
 import { GLOW_TINT, LIGHT_PALETTES, litFraction } from '../tree/lights';
-import { getSlots } from '../tree/shape';
+import { getSlots, spotOf } from '../tree/shape';
 import type { Appearance, PublicOrnament, SceneMode } from '../types';
 import { paintTree, project, projectLights, type ProjectedLight, type View2D } from './paintTree';
 
@@ -265,7 +265,7 @@ export default function Experience2D({ appearance, sceneMode, reducedMotion, pau
 
   const placed = list
     .map((o) => {
-      const s = slots[o.slot];
+      const s = spotOf(o);
       const p = project(view2d, s.x, s.y, s.z);
       const front = p.depth / (s.radius || 1);
       return { o, p, front };

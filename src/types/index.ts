@@ -11,6 +11,10 @@ export interface PublicOrnament {
   finish: FinishKey;
   display_name: string | null;
   created_at: string;
+  /** Where it hangs in the scene, as stored with the ornament. Absent until it has been saved. */
+  pos_x?: number;
+  pos_y?: number;
+  pos_z?: number;
 }
 
 export interface Season {

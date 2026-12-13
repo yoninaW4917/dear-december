@@ -33,6 +33,17 @@ export interface Slot {
   radius: number;
 }
 
+/**
+ * Where an ornament hangs: its saved coordinates, or its slot's when it hasn't
+ * been saved yet (the ornament you are hanging right now).
+ */
+export function spotOf(ornament: { slot: number; pos_x?: number; pos_y?: number; pos_z?: number }): Slot {
+  const slot = getSlots()[ornament.slot];
+  const { pos_x: x, pos_y: y, pos_z: z } = ornament;
+  if (x === undefined || y === undefined || z === undefined) return slot;
+  return { ...slot, x, y, z, angle: Math.atan2(x, z), radius: Math.hypot(x, z) };
+}
+
 let cachedSlots: Slot[] | null = null;
 
 /**
