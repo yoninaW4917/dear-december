@@ -21,4 +21,15 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
-      - run: npm run build
+      # Pull requests don't get the real settings. Placeholders still build the
+      # exact production code path (and prove no sample data is in it).
+      - name: Build
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_placeholder
+        run: |
+          npm run build
+          if grep -rqE "Grandma June|demo-season|demo-owner" dist; then
+            echo "::error::Sample ornaments ended up in the production build"
+            exit 1
+          fi

@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "check:live": "node scripts/check-live.mjs",
     "db:bundle": "node scripts/build-sql.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "og-image": "node scripts/og-image.mjs"
